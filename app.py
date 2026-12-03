@@ -2362,7 +2362,7 @@ PRINT_STOCK_TEMPLATE = (
         <section class="no-print rounded-xl bg-forest p-5 text-white shadow-sm sm:p-6">
             <p class="text-xs font-semibold uppercase tracking-wider text-emerald-200">Support terrain · Inventaire</p>
             <h1 class="mt-1 text-2xl font-extrabold">Fiches articles par lieu de stockage</h1>
-            <p class="mt-2 text-sm text-emerald-100">Chaque fiche présente la photo, le QR code, la désignation et le stock. Scannez le QR code pour choisir une entrée ou une sortie.</p>
+            <p class="mt-2 text-sm text-emerald-100">Chaque fiche présente la photo, le QR code, la désignation et le stock minimum. Scannez le QR code pour choisir une entrée ou une sortie.</p>
             <div class="mt-4 flex flex-wrap items-end gap-3">
                 <form method="GET" action="{{ url_for('stock_print_view') }}" class="flex flex-wrap items-end gap-2">
                     <label class="text-xs font-semibold text-emerald-100">Lieu
@@ -2402,7 +2402,7 @@ PRINT_STOCK_TEMPLATE = (
                     <div class="location-print-details">
                         <h3 class="text-sm font-extrabold leading-tight text-slate-900">{{ item.name }}</h3>
                         <p class="mt-1 text-[10px] text-slate-600">Réf. : {{ item.reference or '—' }} · ID {{ item.id }}</p>
-                        <p class="mt-1 text-xs font-bold {% if item.quantity == 0 %}text-rose-800{% elif item.quantity < item.min_threshold %}text-amber-800{% else %}text-emerald-800{% endif %}">Stock : {{ item.quantity }} · Mini : {{ item.min_threshold }}</p>
+                        <p class="mt-1 text-xs font-bold text-slate-700">Stock mini : {{ item.min_threshold }}</p>
                         {% if item.equipment_name %}<p class="mt-1 text-[10px] text-slate-600">Équipement : {{ item.equipment_name }}</p>{% endif %}
                         <p class="mt-2 text-[9px] font-semibold text-slate-500">Scanner → choisir Entrée ou Sortie</p>
                     </div>
