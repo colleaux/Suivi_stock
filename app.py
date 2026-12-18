@@ -2349,6 +2349,7 @@ PRINT_STOCK_TEMPLATE = (
         @media print {
             @page { size: A4 landscape; margin: 9mm; }
             .location-print-group { break-inside: auto; }
+            .location-print-group + .location-print-group { break-before: page; page-break-before: always; }
             .location-print-heading { break-after: avoid; page-break-after: avoid; }
             .location-print-card { box-shadow: none !important; background: white !important; }
             .location-print-qr, .location-print-photo { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
