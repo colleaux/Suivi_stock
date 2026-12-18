@@ -2526,7 +2526,7 @@ MONTHLY_CLOSE_TEMPLATE = (
     LAYOUT_HEADER
     + """
     <style>
-        .closing-table { min-width: 1050px; }
+        .closing-table { min-width: 1140px; }
         @media print {
             @page { size: landscape; margin: 12mm; }
             .closing-table { min-width: 0 !important; font-size: 8pt !important; }
@@ -2670,6 +2670,7 @@ MONTHLY_CLOSE_TEMPLATE = (
                             <th class="p-2 text-right">Clôture Qté</th>
                             <th class="p-2 text-right">CUMP clôture</th>
                             <th class="p-2 text-right">Valeur clôture</th>
+                            <th class="no-print p-2">Action</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -2686,9 +2687,16 @@ MONTHLY_CLOSE_TEMPLATE = (
                             <td class="p-2 text-right font-bold">{{ item.closing_quantity if item.closing_quantity is not none else 'À vérifier' }}</td>
                             <td class="whitespace-nowrap p-2 text-right">{% if item.closing_cump is not none %}{{ "%.2f"|format(item.closing_cump) }} €{% else %}—{% endif %}</td>
                             <td class="whitespace-nowrap p-2 text-right font-bold">{% if item.closing_value is not none %}{{ "%.2f"|format(item.closing_value) }} €{% else %}—{% endif %}</td>
+                            <td class="no-print whitespace-nowrap p-2">
+                                {% if item.can_edit %}
+                                <a href="{{ url_for('edit_article', id=item.id, return_month=month_key, return_status=current_status) }}" class="font-semibold text-emerald-800 underline hover:text-emerald-950">Corriger</a>
+                                {% else %}
+                                <span class="text-slate-500">Archivé</span>
+                                {% endif %}
+                            </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="11" class="p-8 text-center text-slate-500">Aucun article à présenter.</td></tr>
+                        <tr><td colspan="12" class="p-8 text-center text-slate-500">Aucun article à présenter.</td></tr>
                         {% endfor %}
                     </tbody>
                     <tfoot class="border-t-2 border-slate-300 bg-slate-50 font-bold text-slate-900">
@@ -2701,6 +2709,7 @@ MONTHLY_CLOSE_TEMPLATE = (
                             <td class="p-2 text-right">{{ closing_quantity }}</td>
                             <td class="p-2"></td>
                             <td class="p-2 text-right">{{ "%.2f"|format(closing_value) }} €</td>
+                            <td class="no-print p-2"></td>
                         </tr>
                     </tfoot>
                 </table>
@@ -2801,10 +2810,14 @@ EDIT_ARTICLE_TEMPLATE = (
         <div class="bg-white rounded-lg border border-slate-200 p-5 shadow-sm space-y-4 no-print">
             <div class="flex justify-between items-center pb-3 border-b border-slate-200">
                 <h1 class="text-base font-bold text-slate-900">✏️ Modifier l'Article</h1>
+                {% if return_month %}
+                <a href="{{ url_for('monthly_close', month=return_month, status=return_status) }}" class="text-xs text-emerald-800 hover:underline font-semibold">← Retour à l’état mensuel</a>
+                {% else %}
                 <a href="/stock" class="text-xs text-emerald-800 hover:underline font-semibold">← Retour au tableau</a>
+                {% endif %}
             </div>
 
-            <form action="/edit/{{ article.id }}" method="POST" enctype="multipart/form-data" class="space-y-4">
+            <form action="{{ url_for('edit_article', id=article.id, return_month=return_month, return_status=return_status) }}" method="POST" enctype="multipart/form-data" class="space-y-4">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div class="md:col-span-2">
@@ -3607,6 +3620,7 @@ def build_monthly_close_rows(
     rows.append(
         {
             "id": article_id,
+            "can_edit": article.get("archived_at") is None,
             "reference": article.get("reference"),
             "name": article["name"],
             "current_quantity": article["current_quantity"],
@@ -4288,7 +4302,8 @@ def monthly_close():
   db = get_db()
   cur = db.cursor()
   cur.execute("""
-      SELECT a.id, a.name, a.reference, a.quantity AS current_quantity,
+      SELECT a.id, a.name, a.reference, a.archived_at,
+             a.quantity AS current_quantity,
              a.price AS current_price,
              COALESCE(
                  (
@@ -4438,6 +4453,8 @@ def monthly_close():
 def edit_article(id):
   db = get_db()
   cur = db.cursor()
+  return_month = request.args.get("return_month")
+  return_status = request.args.get("return_status", "")
 
   if request.method == "POST":
     name = request.form.get("name", "").strip()
@@ -4518,7 +4535,12 @@ def edit_article(id):
 
     db.commit()
     cur.close()
-    return redirect(url_for("edit_article", id=id))
+    return redirect(url_for(
+        "edit_article",
+        id=id,
+        return_month=return_month,
+        return_status=return_status,
+    ))
 
   cur.execute(
       "SELECT * FROM articles WHERE id = %s AND site_id = %s AND archived_at IS NULL",
@@ -4562,6 +4584,8 @@ def edit_article(id):
               site_id=g.current_site["id"],
           )
       ),
+      return_month=return_month,
+      return_status=return_status,
   )
 
 
