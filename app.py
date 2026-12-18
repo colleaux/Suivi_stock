@@ -1468,6 +1468,9 @@ LAYOUT_HEADER = """
                 </div>
 
                 <nav class="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-1">
+                    <a href="{{ url_for('home') }}" class="min-h-11 px-2 sm:px-3.5 py-2 rounded-md text-xs font-semibold transition flex items-center justify-center gap-1.5 text-emerald-100 hover:bg-forest-light hover:text-white">
+                        <span aria-hidden="true">⌂</span> Retour au menu principal
+                    </a>
                     <a href="{{ url_for('choose_site') }}" class="col-span-2 flex min-h-11 items-center justify-center gap-2 rounded-md border border-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-forest-light sm:col-span-1">
                         <span class="text-emerald-200">SITE :</span> {{ g.current_site.name }} <span aria-hidden="true">⌄</span>
                     </a>
@@ -2571,6 +2574,7 @@ MONTHLY_CLOSE_TEMPLATE = (
                     <form method="GET" action="{{ url_for('monthly_close') }}" class="flex items-center gap-2">
                         <label for="closing-month" class="sr-only">Mois à clôturer</label>
                         <input id="closing-month" type="month" name="month" value="{{ month_key }}" max="{{ current_month_key }}" required class="min-h-11 rounded border border-white/30 bg-white px-3 text-sm text-slate-900">
+                        <input type="hidden" name="status" value="{{ current_status }}">
                         <button type="submit" class="min-h-11 rounded bg-emerald-500 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-600">Afficher</button>
                     </form>
                     <button type="button" onclick="window.print()" class="min-h-11 rounded border border-white/40 px-4 py-2 text-sm font-bold text-white hover:bg-white/10">Imprimer / PDF</button>
@@ -2631,10 +2635,26 @@ MONTHLY_CLOSE_TEMPLATE = (
             <div class="flex flex-col gap-1 border-b border-slate-200 p-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <h2 class="font-bold text-slate-900">Détail par article</h2>
-                    <p class="text-xs text-slate-600">{{ monthly_close_rows|length }} article(s) · Soldes issus du journal jusqu’à la fin de période</p>
+                    <p class="text-xs text-slate-600">{{ filtered_monthly_close_rows|length }} article(s) affiché(s) sur {{ monthly_close_rows|length }} · Soldes issus du journal jusqu’à la fin de période</p>
                 </div>
-                <p class="text-xs text-slate-500">Les lignes « Estimé » ou « À vérifier » nécessitent un contrôle manuel.</p>
+                <div class="no-print flex flex-wrap items-end gap-2">
+                    <form method="GET" action="{{ url_for('monthly_close') }}" class="flex flex-wrap items-end gap-2">
+                        <input type="hidden" name="month" value="{{ month_key }}">
+                        <label for="monthly-close-status" class="text-xs font-semibold text-slate-600">Statut
+                            <select id="monthly-close-status" name="status" class="mt-1 min-h-11 rounded border border-slate-300 bg-white px-3 text-sm text-slate-900">
+                                <option value="" {% if current_status == '' %}selected{% endif %}>Tous les statuts</option>
+                                <option value="OK" {% if current_status == 'OK' %}selected{% endif %}>OK</option>
+                                <option value="Estimé" {% if current_status == 'Estimé' %}selected{% endif %}>Estimé</option>
+                                <option value="À vérifier" {% if current_status == 'À vérifier' %}selected{% endif %}>À vérifier</option>
+                                <option value="Non valorisable" {% if current_status == 'Non valorisable' %}selected{% endif %}>Non valorisable</option>
+                                <option value="Prix historique à contrôler" {% if current_status == 'Prix historique à contrôler' %}selected{% endif %}>Prix historique à contrôler</option>
+                            </select>
+                        </label>
+                        <button type="submit" class="min-h-11 rounded bg-emerald-800 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-900">Filtrer</button>
+                    </form>
+                </div>
             </div>
+            <p class="px-4 pb-3 text-xs text-slate-500">Le filtre s’applique au détail par article ; les totaux et alertes de synthèse restent calculés sur tous les statuts.</p>
             <div class="overflow-x-auto">
                 <table class="closing-table w-full border-collapse text-left text-xs">
                     <thead class="bg-slate-100 text-[10px] uppercase tracking-wide text-slate-600">
@@ -2653,7 +2673,7 @@ MONTHLY_CLOSE_TEMPLATE = (
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        {% for item in monthly_close_rows %}
+                        {% for item in filtered_monthly_close_rows %}
                         <tr class="{% if item.status == 'À vérifier' %}bg-rose-50{% elif item.status != 'OK' %}bg-amber-50{% else %}hover:bg-slate-50{% endif %}">
                             <td class="whitespace-nowrap p-2 font-semibold {% if item.status == 'À vérifier' %}text-rose-800{% elif item.status != 'OK' %}text-amber-800{% else %}text-emerald-800{% endif %}">{{ item.status }}</td>
                             <td class="whitespace-nowrap p-2 font-mono">{{ item.reference or '—' }}</td>
@@ -2673,7 +2693,7 @@ MONTHLY_CLOSE_TEMPLATE = (
                     </tbody>
                     <tfoot class="border-t-2 border-slate-300 bg-slate-50 font-bold text-slate-900">
                         <tr>
-                            <td colspan="4" class="p-2">Totaux des lignes rapprochées · valeurs disponibles</td>
+                            <td colspan="4" class="p-2">Totaux des lignes rapprochées · valeurs disponibles · tous statuts</td>
                             <td class="p-2 text-right">{{ entries_quantity }}</td>
                             <td class="p-2 text-right">{{ "%.2f"|format(entries_value) }} €</td>
                             <td class="p-2 text-right">{{ exits_quantity }}</td>
@@ -4229,6 +4249,17 @@ def monthly_close():
   month_key = request.args.get(
       "month", previous_month.replace(day=1).strftime("%Y-%m")
   )
+  current_status = request.args.get("status", "")
+  valid_statuses = {
+      "",
+      "OK",
+      "Estimé",
+      "À vérifier",
+      "Non valorisable",
+      "Prix historique à contrôler",
+  }
+  if current_status not in valid_statuses:
+    abort(400, description="Le statut demandé est invalide.")
   if not re.fullmatch(r"\d{4}-\d{2}", month_key):
     abort(400, description="Le mois demandé est invalide.")
   try:
@@ -4378,11 +4409,18 @@ def monthly_close():
         current_month=month_start_date == current_month_start,
     )
 
+  filtered_monthly_close_rows = [
+      row
+      for row in monthly_close_rows
+      if not current_status or row["status"] == current_status
+  ]
   return render_template_string(
       MONTHLY_CLOSE_TEMPLATE,
       active_page="monthly_close",
       total_stock_value=calculate_total_stock_value(),
       monthly_close_rows=monthly_close_rows,
+      filtered_monthly_close_rows=filtered_monthly_close_rows,
+      current_status=current_status,
       month_key=month_key,
       current_month_key=current_month_key,
       period_label=period_label,
